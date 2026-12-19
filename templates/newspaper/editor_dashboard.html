@@ -1,0 +1,63 @@
+{% extends 'newspaper/base_editor.html' %}
+
+{% block editor_title %}Конструктор газеты{% endblock %}
+{% block editor_subtitle %}<p class="studio-page-subtitle">{{ user.get_full_name|default:user.email }}, управление выпусками электронной газеты</p>{% endblock %}
+{% block editor_actions %}
+<a href="{% url 'newspaper_editor_settings' %}" class="btn btn-outline-secondary me-2" title="Настройки газеты: название и выходные данные"><i class="fas fa-cog"></i></a>
+<a href="{% url 'newspaper_editor_issue_create' %}" class="btn btn-primary"><i class="fas fa-plus me-1"></i>Новый выпуск</a>
+{% endblock %}
+
+{% block editor_content %}
+<div class="card border-0 shadow-sm newspaper-dash-card">
+    <div class="newspaper-table-wrap">
+        <table class="table table-studio mb-0 newspaper-table">
+            <thead class="table-light">
+                <tr>
+                    <th class="nt-col-num">№</th>
+                    <th class="nt-col-title">Выпуск</th>
+                    <th class="nt-col-date">Дата</th>
+                    <th class="nt-col-count">Мат.</th>
+                    <th class="nt-col-status">Статус</th>
+                    <th class="nt-col-views">Просм.</th>
+                    <th class="nt-col-actions">Действия</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for issue in issues %}
+                <tr>
+                    <td class="nt-col-num fw-bold">{{ issue.number }}</td>
+                    <td class="nt-col-title">
+                        <a href="{% url 'newspaper_editor_issue_edit' issue.pk %}" class="fw-semibold text-dark text-decoration-none">{{ issue.title }}</a>
+                    </td>
+                    <td class="nt-col-date">{{ issue.issue_date|date:"d.m.Y" }}</td>
+                    <td class="nt-col-count">{{ issue.blocks.count }}</td>
+                    <td class="nt-col-status">
+                        <span class="badge-status badge-{% if issue.status == 'published' %}published{% elif issue.status == 'draft' %}draft{% else %}archived{% endif %}">{{ issue.get_status_display }}</span>
+                    </td>
+                    <td class="nt-col-views">{{ issue.views_count }}</td>
+                    <td class="nt-col-actions">
+                        <div class="nt-actions">
+                            <a href="{% url 'newspaper_editor_issue_edit' issue.pk %}" class="btn btn-sm btn-outline-secondary nt-btn" title="Редактировать в конструкторе" aria-label="Конструктор"><i class="fas fa-pen"></i></a>
+                            {% if issue.status == 'published' %}
+                            <a href="{% url 'newspaper_issue_detail' issue.slug %}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary nt-btn" title="Открыть на сайте" aria-label="На сайте"><i class="fas fa-eye"></i></a>
+                            {% endif %}
+                            <a href="{% url 'newspaper_editor_issue_delete' issue.pk %}" class="btn btn-sm btn-outline-danger nt-btn" title="Удалить" aria-label="Удалить"><i class="fas fa-trash-alt"></i></a>
+                        </div>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-4">Выпусков пока нет — создайте первый номер газеты</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+<p class="newspaper-dash-hint mt-3">
+    <i class="fas fa-info-circle me-1"></i>
+    Газета выходит только в электронном виде: материалы конструктора собираются
+    в классическую газетную вёрстку на сайте. Кнопка со значком глаза открывает
+    опубликованный выпуск так, как его видят читатели.
+</p>
+{% endblock %}
