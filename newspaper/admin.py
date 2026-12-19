@@ -27,7 +27,7 @@ class NewspaperIssueAdmin(admin.ModelAdmin):
             "Основная информация",
             {"fields": ("title", "slug", "number", "issue_date", "description", "editor")},
         ),
-        ("Медиа", {"fields": ("cover_image", "pdf_file")}),
+        ("Медиа", {"fields": ("cover_image",)}),
         ("Настройки", {"fields": ("status", "published_at")}),
         ("Статистика", {"fields": ("views_count", "created_at", "updated_at")}),
     )
@@ -45,9 +45,9 @@ class NewspaperBlockAdmin(admin.ModelAdmin):
 
 @admin.register(NewspaperSettings)
 class NewspaperSettingsAdmin(admin.ModelAdmin):
-    """Настройки газеты: название издания, выходные данные, полосность печати."""
+    """Настройки газеты: название издания и выходные данные."""
 
-    list_display = ("publication_name", "print_pages", "founder", "address")
+    list_display = ("publication_name", "founder", "address")
 
     def has_add_permission(self, request):
         # Разрешаем добавление только пока запись не создана (она одна).

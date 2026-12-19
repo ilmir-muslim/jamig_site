@@ -35,16 +35,6 @@ EDITOR_EMAIL = "newspaper-editor@example.com"
 EDITOR_PASSWORD = "editor12345"
 GALLERY_TEST_DIR = "newspaper/gallery/__test__"
 
-# Минимальный корректный PDF (одна пустая страница) — только для проверки поля.
-MINIMAL_PDF = b"""%PDF-1.4
-1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
-2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
-3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >> endobj
-trailer << /Root 1 0 R >>
-%%EOF
-"""
-
-
 # ---------- ЗАГЛУШКИ ИЗОБРАЖЕНИЙ ----------
 def _get_font(size: int = 42):
     """Шрифт для подписи на заглушке (насколько позволяет Pillow)."""
@@ -110,7 +100,7 @@ def get_or_create_editor():
 
 
 def delete_issue_files(issue: NewspaperIssue) -> None:
-    """Удаляет медиафайлы выпуска (обложка, PDF, фото и галереи блоков)."""
+    """Удаляет медиафайлы выпуска (обложка, фото и галереи блоков)."""
     for block in issue.blocks.all():  # type: ignore[attr-defined]
         if block.photo:
             block.photo.delete(save=False)
@@ -122,8 +112,6 @@ def delete_issue_files(issue: NewspaperIssue) -> None:
                         default_storage.delete(path)
     if issue.cover_image:
         issue.cover_image.delete(save=False)
-    if issue.pdf_file:
-        issue.pdf_file.delete(save=False)
 
 
 def cleanup_old_test_issues() -> int:
@@ -209,33 +197,24 @@ TEAL = (0, 121, 107)
 RED = (198, 40, 40)
 
 
-def _fill_pages_with_extra_blocks(issue: NewspaperIssue, target_pages: int) -> None:
+def add_extra_blocks(issue: NewspaperIssue, count: int = 8) -> None:
     """
-    Добавляет дополнительные материалы (заметки), чтобы выпуск
-    занимал примерно target_pages полос согласно настройкам.
+    Добавляет дополнительные заметки, чтобы выпуск выглядел насыщенным
+    (проверка колоночной вёрстки электронной версии при большом числе материалов).
     """
     current_blocks_count = issue.blocks.count()  # type: ignore[attr-defined]
-
-    # Эвристическая оценка: сколько блоков нужно на одну полосу.
-    blocks_per_page_estimate = 4
-    needed_total_blocks = target_pages * blocks_per_page_estimate
-
-    if current_blocks_count >= needed_total_blocks:
-        return
-
-    extra_needed = needed_total_blocks - current_blocks_count
     colors = [GREEN, BLUE, ORANGE, PURPLE, TEAL, RED]
 
-    for i in range(extra_needed):
+    for i in range(count):
         color = colors[i % len(colors)]
         add_block(
             issue,
             photo=(f"extra_block_{i}.jpg", color),
-            title=f"Дополнительная заметка для заполнения полосы {i + 1}",
+            title=f"Дополнительная заметка №{i + 1}",
             subtitle="Тестовый материал для проверки вёрстки",
             block_type="news",
             size="small",
-            content=f"Это дополнительный материал #{i + 1}, созданный автоматически, чтобы убедиться, что газета занимает заданное количество полос ({target_pages}). Текст может быть любым.",
+            content=f"Это дополнительный материал #{i + 1}, созданный автоматически, чтобы проверить, как электронная версия газеты ведёт себя при большом количестве коротких материалов. Текст может быть любым.",
             author_name="Автоматический редактор",
             order=current_blocks_count + i + 1,
         )
@@ -244,7 +223,7 @@ def _fill_pages_with_extra_blocks(issue: NewspaperIssue, target_pages: int) -> N
 # ---------- СОЗДАНИЕ ВЫПУСКОВ ----------
 @transaction.atomic
 def build_issue_one(editor, today) -> NewspaperIssue:
-    """Выпуск №1: опубликован, авто-анонс, все типы блоков и размеров, фото, галереи, PDF."""
+    """Выпуск №1: опубликован, авто-анонс, все типы блоков и размеров, фото, галереи."""
     issue = NewspaperIssue(
         title="Полный тест разметки и вёрстки",
         number="Тест №1 (991)",
@@ -255,11 +234,6 @@ def build_issue_one(editor, today) -> NewspaperIssue:
     issue.cover_image.save(
         "test_cover_1.jpg",
         make_image_file("test_cover_1.jpg", BLUE, "Обложка №1"),
-        save=False,
-    )
-    issue.pdf_file.save(
-        "test_issue_1.pdf",
-        ContentFile(MINIMAL_PDF, name="test_issue_1.pdf"),
         save=False,
     )
     issue.save()
@@ -286,7 +260,7 @@ def build_issue_one(editor, today) -> NewspaperIssue:
         issue,
         photo=("interview_photo.jpg", PURPLE),
         title="Интервью с имамом: «Газета — летопись общины»",
-        subtitle="Беседа с настоятелем о печатной и электронной версии",
+        subtitle="Беседа с настоятелем о жизни общины",
         block_type="interview",
         size="large",
         content=INTERVIEW_CONTENT,
@@ -347,9 +321,8 @@ def build_issue_one(editor, today) -> NewspaperIssue:
         order=7,
     )
 
-    # Заполнение полос согласно настройкам
-    settings_obj = NewspaperSettings.load()
-    _fill_pages_with_extra_blocks(issue, settings_obj.print_pages)
+    # Дополнительные материалы для проверки вёрстки электронной версии
+    add_extra_blocks(issue)
 
     return issue
 
@@ -394,9 +367,8 @@ def build_issue_two(editor, today) -> NewspaperIssue:
         order=2,
     )
 
-    # Заполнение полос согласно настройкам
-    settings_obj = NewspaperSettings.load()
-    _fill_pages_with_extra_blocks(issue, settings_obj.print_pages)
+    # Дополнительные материалы для проверки вёрстки электронной версии
+    add_extra_blocks(issue)
 
     return issue
 

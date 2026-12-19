@@ -1,6 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.http import HttpResponse, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -169,78 +169,8 @@ def issue_delete(request, pk):
 
 @login_required
 @user_passes_test(is_newspaper_editor, login_url="login")
-def issue_print_view(request, pk):
-    """Печатная версия выпуска: HTML-макет A3 для печати/сохранения в PDF.
-
-    Открывается в новой вкладке; кнопка «Печать / Скачать PDF» вызывает
-    системный диалог браузера (в нём можно и напечатать в типографии, и
-    сохранить как PDF). WeasyPrint не используется — макет чистый HTML+CSS,
-    поэтому русскоязычная типографика не «плывёт».
-    """
-    issue = _get_editor_issue(request, pk)
-    try:
-        settings_obj = NewspaperSettings.load()
-    except Exception:
-        settings_obj = None
-    # Ширина фото для печати: сохранённая из настроек газеты (ползунки на
-    # этой же странице) либо по умолчанию из материала.
-    for page in issue.blocks.all():  # type: ignore[attr-defined]
-        page.print_width = (
-            settings_obj.get_photo_width(page.pk, page.photo_width)
-            if settings_obj
-            else page.photo_width
-        )
-    sheets = issue.build_print_sheets()
-    return render(
-        request,
-        "newspaper/issue_print.html",
-        {
-            "issue": issue,
-            "sheets": sheets,
-            "total_pages": len(issue.build_print_pages()),
-            "colophon": issue.colophon_lines(),
-            "settings_tagline": settings_obj.tagline if settings_obj else "",
-        },
-    )
-
-
-@login_required
-@user_passes_test(is_newspaper_editor, login_url="login")
-def issue_export_pdf(request, pk):
-    """Экспорт выпуска в PDF (WeasyPrint) — опционально, если библиотека установлена.
-
-    Основной способ получения печатного PDF — страница «Печатная версия»
-    и печать из браузера (issue_print_view). Этот маршрут оставлен как
-    быстрый серверный экспорт: собранный PDF также сохраняется в выпуск.
-    """
-    issue = _get_editor_issue(request, pk)
-    try:
-        from .pdf import export_issue_pdf
-    except ImportError:
-        messages.error(
-            request,
-            "Серверный экспорт недоступен (не установлен WeasyPrint). "
-            "Используйте страницу «Печатная версия» и печать браузера.",
-        )
-        return redirect("newspaper_editor_issue_print", pk=issue.pk)
-    try:
-        pdf_bytes, filename = export_issue_pdf(issue, save_to_field=True)
-    except Exception as exc:  # WeasyPrint может упасть на битых шрифтах/картинках
-        messages.warning(
-            request,
-            f"Серверный PDF не получился ({exc}). Откройте «Печатную версию» "
-            "и сохраните PDF через печать браузера.",
-        )
-        return redirect("newspaper_editor_issue_print", pk=issue.pk)
-    response = HttpResponse(pdf_bytes, content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="{filename}"'
-    return response
-
-
-@login_required
-@user_passes_test(is_newspaper_editor, login_url="login")
 def editor_settings(request):
-    """Настройки газеты: название издания (мачта), выходные данные, полосность."""
+    """Настройки газеты: название издания (мачта), выходные данные."""
     settings_obj = NewspaperSettings.load()
     if request.method == "POST":
         form = NewspaperSettingsForm(request.POST, instance=settings_obj)
