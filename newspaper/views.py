@@ -1,11 +1,18 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.http import HttpResponse, JsonResponse
+from django.core.exceptions import ValidationError
+from django.db.models import F
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .forms import NewspaperBlockForm, NewspaperIssueForm, NewspaperSettingsForm
-from .models import NewspaperBlock, NewspaperIssue, NewspaperSettings
+from .models import (
+    NewspaperBlock,
+    NewspaperIssue,
+    NewspaperSettings,
+    validate_image_format,
+)
 
 
 def is_newspaper_editor(user):
@@ -30,10 +37,15 @@ def issue_list(request):
 def issue_detail(request, slug):
     """Страница выпуска газеты: классическая газетная вёрстка из блоков."""
     issue = get_object_or_404(NewspaperIssue, slug=slug, status="published")
-    issue.views_count += 1
-    issue.save(update_fields=["views_count"])
+    NewspaperIssue.objects.filter(pk=issue.pk).update(
+        views_count=F("views_count") + 1
+    )
     # related_name="blocks" обратная связь ForeignKey — Pylance не видит её статически
-    blocks = issue.blocks.all().order_by("order", "id")  # type: ignore[attr-defined]
+    # Неоплаченные объявления в публичную вёрстку не попадают.
+    blocks = (
+        issue.blocks.exclude(block_type="ad", ad_paid=False)  # type: ignore[attr-defined]
+        .order_by("order", "id")
+    )
     # Главная тема номера: самый крупный материал первой полосы (для шапки-мачты)
     front_blocks = [b for b in blocks if b.is_front_page] or list(blocks[:1])
     lead_block = None
@@ -169,78 +181,8 @@ def issue_delete(request, pk):
 
 @login_required
 @user_passes_test(is_newspaper_editor, login_url="login")
-def issue_print_view(request, pk):
-    """Печатная версия выпуска: HTML-макет A3 для печати/сохранения в PDF.
-
-    Открывается в новой вкладке; кнопка «Печать / Скачать PDF» вызывает
-    системный диалог браузера (в нём можно и напечатать в типографии, и
-    сохранить как PDF). WeasyPrint не используется — макет чистый HTML+CSS,
-    поэтому русскоязычная типографика не «плывёт».
-    """
-    issue = _get_editor_issue(request, pk)
-    try:
-        settings_obj = NewspaperSettings.load()
-    except Exception:
-        settings_obj = None
-    # Ширина фото для печати: сохранённая из настроек газеты (ползунки на
-    # этой же странице) либо по умолчанию из материала.
-    for page in issue.blocks.all():  # type: ignore[attr-defined]
-        page.print_width = (
-            settings_obj.get_photo_width(page.pk, page.photo_width)
-            if settings_obj
-            else page.photo_width
-        )
-    sheets = issue.build_print_sheets()
-    return render(
-        request,
-        "newspaper/issue_print.html",
-        {
-            "issue": issue,
-            "sheets": sheets,
-            "total_pages": len(issue.build_print_pages()),
-            "colophon": issue.colophon_lines(),
-            "settings_tagline": settings_obj.tagline if settings_obj else "",
-        },
-    )
-
-
-@login_required
-@user_passes_test(is_newspaper_editor, login_url="login")
-def issue_export_pdf(request, pk):
-    """Экспорт выпуска в PDF (WeasyPrint) — опционально, если библиотека установлена.
-
-    Основной способ получения печатного PDF — страница «Печатная версия»
-    и печать из браузера (issue_print_view). Этот маршрут оставлен как
-    быстрый серверный экспорт: собранный PDF также сохраняется в выпуск.
-    """
-    issue = _get_editor_issue(request, pk)
-    try:
-        from .pdf import export_issue_pdf
-    except ImportError:
-        messages.error(
-            request,
-            "Серверный экспорт недоступен (не установлен WeasyPrint). "
-            "Используйте страницу «Печатная версия» и печать браузера.",
-        )
-        return redirect("newspaper_editor_issue_print", pk=issue.pk)
-    try:
-        pdf_bytes, filename = export_issue_pdf(issue, save_to_field=True)
-    except Exception as exc:  # WeasyPrint может упасть на битых шрифтах/картинках
-        messages.warning(
-            request,
-            f"Серверный PDF не получился ({exc}). Откройте «Печатную версию» "
-            "и сохраните PDF через печать браузера.",
-        )
-        return redirect("newspaper_editor_issue_print", pk=issue.pk)
-    response = HttpResponse(pdf_bytes, content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="{filename}"'
-    return response
-
-
-@login_required
-@user_passes_test(is_newspaper_editor, login_url="login")
 def editor_settings(request):
-    """Настройки газеты: название издания (мачта), выходные данные, полосность."""
+    """Настройки газеты: название издания (мачта), выходные данные."""
     settings_obj = NewspaperSettings.load()
     if request.method == "POST":
         form = NewspaperSettingsForm(request.POST, instance=settings_obj)
@@ -290,6 +232,8 @@ def block_edit(request, pk):
             messages.success(request, "Материал обновлён.")
             return redirect("newspaper_editor_issue_edit", pk=updated.issue.pk)
         messages.error(request, "Исправьте ошибки в форме.")
+    else:
+        form = NewspaperBlockForm(instance=block)
     gallery_items = []
     for item in block.get_gallery_images():
         gallery_items.append({**item, "path": item["url"].removeprefix("/media/")})
@@ -298,7 +242,9 @@ def block_edit(request, pk):
         "newspaper/block_form.html",
         {
             "form": form,
-            "block": block,
+            # Имя news_block, а не block: внутри {% block %} Django подменяет
+            # переменную контекста block на служебный BlockNode.
+            "news_block": block,
             "issue": block.issue,
             "action": "edit",
             "gallery_items": gallery_items,
@@ -311,7 +257,6 @@ def block_edit(request, pk):
 def block_duplicate(request, pk):
     """Дублирование материала — удобно для быстрой сборки похожих полос."""
     block = _get_editor_block(request, pk)
-    issue_pk = block.issue.pk
     new_block = NewspaperBlock.objects.get(pk=block.pk)
     new_block.pk = None
     new_block.title = f"{block.title} (копия)"
@@ -348,6 +293,12 @@ def gallery_add(request, pk):
     if not content_type.startswith("image/"):
         return JsonResponse(
             {"ok": False, "error": "Можно загружать только изображения."}, status=400
+        )
+    try:
+        validate_image_format(file)
+    except ValidationError:
+        return JsonResponse(
+            {"ok": False, "error": "Файл не является изображением."}, status=400
         )
     items = list(block.gallery or [])
     saved = _save_image_to_storage(file, block.issue.slug)

@@ -6,11 +6,6 @@
     {% if action == 'edit' and issue.status == 'published' %}
     <a href="{% url 'newspaper_issue_detail' issue.slug %}" target="_blank" rel="noopener" class="btn btn-outline-primary"><i class="fas fa-eye me-1"></i>Открыть на сайте</a>
     {% endif %}
-    {% if action == 'edit' %}
-    <a href="{% url 'newspaper_editor_issue_print' issue.pk %}" target="_blank" rel="noopener" class="btn btn-success" title="Печатная версия из материалов конструктора: A3, двусторонняя печать, сохранение в PDF через печать браузера">
-        <i class="fas fa-file-pdf me-1"></i>Печатная версия / PDF
-    </a>
-    {% endif %}
 {% endblock %}
 
 {% block editor_content %}
@@ -54,13 +49,15 @@
                     {{ form.description }}
                     <div class="form-text">Если оставить поле пустым, анонс соберётся из первой полосы: главное фото и главный заголовок.</div>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-8">
                     <label class="form-label" for="{{ form.cover_image.id_for_label }}">Обложка выпуска</label>
                     {{ form.cover_image }}
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label" for="{{ form.pdf_file.id_for_label }}">PDF-версия номера (необязательно)</label>
-                    {{ form.pdf_file }}
+                    {% if action == 'edit' and issue.cover_image %}
+                    <div class="form-check mt-2">
+                        {{ form.clear_cover_image }}
+                        <label class="form-check-label" for="{{ form.clear_cover_image.id_for_label }}">Удалить текущую обложку</label>
+                    </div>
+                    {% endif %}
                 </div>
                 <div class="col-md-4">
                     <label class="form-label" for="{{ form.status.id_for_label }}">Статус</label>

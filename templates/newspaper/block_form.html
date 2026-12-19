@@ -16,10 +16,10 @@
 </style>
 {% endblock %}
 
-{% block editor_title %}Материал: {{ block.title|truncatechars:60 }}{% endblock %}
+{% block editor_title %}Материал: {{ news_block.title|truncatechars:60 }}{% endblock %}
 {% block editor_subtitle %}<p class="studio-page-subtitle">Полоса выпуска № {{ issue.number }} — «{{ issue.title }}»</p>{% endblock %}
 {% block editor_actions %}
-<a href="{% url 'newspaper_editor_block_duplicate' block.pk %}" class="btn btn-outline-secondary" title="Создать копию материала"><i class="far fa-copy me-1"></i>Дублировать</a>
+<a href="{% url 'newspaper_editor_block_duplicate' news_block.pk %}" class="btn btn-outline-secondary" title="Создать копию материала"><i class="far fa-copy me-1"></i>Дублировать</a>
 <a href="{% url 'newspaper_editor_issue_edit' issue.pk %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>К выпуску</a>
 {% endblock %}
 
@@ -72,7 +72,7 @@
                 </div>
 
                 {# Блок рекламных полей: показывается только при типе «Реклама» #}
-                <div class="col-12 np-ad-fields{% if block.block_type != 'ad' %} d-none{% endif %}">
+                <div class="col-12 np-ad-fields{% if news_block.block_type != 'ad' %} d-none{% endif %}">
                     <div class="card bg-light border-0 p-3 mt-1">
                         <h3 class="h6 mb-3"><i class="fas fa-bullhorn me-2 text-dark opacity-50"></i>Данные рекламы</h3>
                         <div class="row g-3">
@@ -104,7 +104,7 @@
                                 </div>
                             </div>
                             <div class="col-md-3 small text-muted pt-4">
-                                Неоплаченные объявления редактор снимает с печати до выхода номера.
+                                Неоплаченные объявления не публикуются на сайте.
                             </div>
                         </div>
                     </div>
@@ -148,10 +148,10 @@
                 <div class="col-md-5">
                     <label class="form-label" for="{{ form.photo.id_for_label }}">Главное фото</label>
                     {{ form.photo }}
-                    {% if block.photo %}
+                    {% if news_block.photo %}
                     <div class="mt-2 d-flex align-items-center gap-2">
-                        <img src="{{ block.photo.url }}" alt="" class="block-thumb rounded-2">
-                        <small class="text-muted">{{ block.photo.name }}</small>
+                        <img src="{{ news_block.photo.url }}" alt="" class="block-thumb rounded-2">
+                        <small class="text-muted">{{ news_block.photo.name }}</small>
                     </div>
                     {% endif %}
                 </div>
@@ -215,9 +215,9 @@
 
 <script>
 (function () {
-    const BLOCK_ID = "{{ block.pk }}";
-    const ADD_URL = "{% url 'newspaper_editor_gallery_add' block.pk %}";
-    const REMOVE_URL = "{% url 'newspaper_editor_gallery_remove' block.pk %}";
+    const BLOCK_ID = "{{ news_block.pk }}";
+    const ADD_URL = "{% url 'newspaper_editor_gallery_add' news_block.pk %}";
+    const REMOVE_URL = "{% url 'newspaper_editor_gallery_remove' news_block.pk %}";
     const grid = document.getElementById('gallery-grid');
     const feedback = document.getElementById('gallery-feedback');
     const csrftoken = document.querySelector('#gallery-upload-form [name=csrfmiddlewaretoken]').value;

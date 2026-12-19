@@ -109,11 +109,6 @@
                         <a href="{% url 'newspaper_home' %}" class="inline-flex items-center gap-1.5 text-brand-700 font-semibold hover:text-brand-800 no-underline text-sm">
                             Все выпуски <span aria-hidden="true">&rarr;</span>
                         </a>
-                        {% if latest_newspaper_issue.pdf_file %}
-                        <a href="{{ latest_newspaper_issue.pdf_file.url }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 text-sand-500 hover:text-brand-700 no-underline text-sm ms-auto">
-                            <i class="fas fa-file-pdf" aria-hidden="true"></i> PDF
-                        </a>
-                        {% endif %}
                     </div>
                 </div>
             </section>

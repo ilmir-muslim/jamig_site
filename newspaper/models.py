@@ -1,5 +1,3 @@
-import json
-import os
 import re
 
 import pytils.translit
@@ -12,14 +10,14 @@ from django.utils.text import slugify
 
 class NewspaperSettings(models.Model):
     """Глобальные настройки газеты (одна запись). Название издания редакторы
-    могут менять прямо в конструкторе — оно подставляется в мачту печатной
-    версии и на страницы сайта."""
+    могут менять прямо в конструкторе — оно подшается в шапку-мачту
+    электронной версии газеты на сайте."""
 
     publication_name = models.CharField(
         max_length=200,
         default="Газета мечети Джамиг",
         verbose_name="Название газеты",
-        help_text="Выводится крупно в шапке-мачте каждого номера (сайт и печать).",
+        help_text="Выводится крупно в шапке-мачте каждого номера.",
     )
     tagline = models.CharField(
         max_length=300,
@@ -32,7 +30,7 @@ class NewspaperSettings(models.Model):
         max_length=300,
         blank=True,
         verbose_name="Адрес и контакты",
-        help_text="Например: г. Казань, ул. ..., тел. ... — печатается в выходных данных.",
+        help_text="Например: г. Казань, ул. ..., тел. ... — выводится в выходных данных номера.",
     )
     founder = models.CharField(
         max_length=300,
@@ -40,39 +38,6 @@ class NewspaperSettings(models.Model):
         verbose_name="Учредитель",
         help_text="Например: Местная религиозная организация «Мечеть Джамиг».",
     )
-    print_pages = models.PositiveIntegerField(
-        default=0,
-        verbose_name="Полос в номере",
-        help_text=(
-            "Сколько сторон листа занимает газета (4, 8, 12, 16...). "
-            "0 — определять автоматически по объёму материалов. "
-            "Если число не кратно 4, оно округляется вверх — иначе при "
-            "складывании листов остаются пустые страницы."
-        ),
-    )
-    photo_widths = models.JSONField(
-        default=dict,
-        blank=True,
-        verbose_name="Ширина фото на полосах (печать)",
-        help_text=(
-            "Служебное поле: сохраняется автоматически со страницы печатной "
-            "версии после перетаскивания ползунков ширины фотографий."
-        ),
-    )
-
-    def get_photo_width(self, block_pk, default="full"):
-        """Сохранённая ширина фото материала для печати (или default)."""
-        try:
-            return self.photo_widths.get(str(block_pk)) or default
-        except AttributeError:
-            return default
-
-    def set_photo_width(self, block_pk, value):
-        """Запомнить ширину фото материала (для типографской вёрстки)."""
-        if not isinstance(self.photo_widths, dict):
-            self.photo_widths = {}
-        self.photo_widths[str(block_pk)] = value
-        self.save(update_fields=["photo_widths"])
 
     class Meta:
         verbose_name = "Настройки газеты"
@@ -81,8 +46,6 @@ class NewspaperSettings(models.Model):
     def save(self, *args, **kwargs):
         """Храним ровно одну запись настроек (pk всегда = 1)."""
         self.pk = 1
-        if self.print_pages:
-            self.print_pages = max(4, (self.print_pages // 4 + 1) * 4)
         super().save(*args, **kwargs)
 
     @classmethod
@@ -95,7 +58,7 @@ class NewspaperSettings(models.Model):
 
 
 class NewspaperIssue(models.Model):
-    """Выпуск газеты мечети (электронная версия печатной газеты)"""
+    """Выпуск газеты мечети (электронная версия)"""
 
     STATUS_CHOICES = (
         ("draft", "Черновик"),
@@ -122,12 +85,6 @@ class NewspaperIssue(models.Model):
     )
     description = models.TextField(
         blank=True, verbose_name="Анонс", help_text="Краткое описание для главной страницы"
-    )
-    pdf_file = models.FileField(
-        upload_to="newspaper/pdf/%Y/%m/",
-        blank=True,
-        verbose_name="PDF-версия",
-        help_text="PDF печатной версии газеты (необязательно)",
     )
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default="draft", verbose_name="Статус"
@@ -178,7 +135,11 @@ class NewspaperIssue(models.Model):
     @property
     def front_page_blocks(self):
         """Блоки, помеченные как «первая полоса» (или первые по порядку)."""
-        blocks = list(self.blocks.all())  # related_name динамический для Pylance
+        blocks = [
+            b
+            for b in self.blocks.all()  # related_name динамический для Pylance
+            if not (b.block_type == "ad" and not b.ad_paid)
+        ]
         front = [b for b in blocks if b.is_front_page]
         return front or blocks[:1]
 
@@ -222,19 +183,7 @@ class NewspaperIssue(models.Model):
                 return plain
         return ""
 
-    def clean(self):
-        """Проверяет PDF-файл: только формат PDF."""
-        super().clean()
-        if self.pdf_file:
-            name = getattr(self.pdf_file, "name", "") or ""
-            ext = os.path.splitext(name)[1].lower()
-            content_type = getattr(self.pdf_file, "content_type", None)
-            if ext and ext != ".pdf":
-                raise ValidationError({"pdf_file": "Можно загружать только файлы в формате PDF."})
-            if content_type and content_type not in ("application/pdf",):
-                raise ValidationError({"pdf_file": "Можно загружать только файлы в формате PDF."})
-
-    # ---------- ПЕЧАТНАЯ ВЁРСТКА (полосы для типографии) ----------
+    # ---------- ВЫХОДНЫЕ ДАННЫЕ (электронная версия) ----------
 
     @property
     def publication_name(self):
@@ -244,144 +193,8 @@ class NewspaperIssue(models.Model):
         except Exception:
             return "Газета мечети Джамиг"
 
-    @property
-    def print_pages(self):
-        """Число полос (сторон) номера — кратно 4 для шитья листов степлером.
-
-        0 в настройках = автораскладка: полос берётся ровно столько, сколько
-        нужно по объёму материалов (минимум 4). Явное значение из настроек
-        всегда respected — оно может быть и БОЛЬШЕ нужного (редактор хочет
-        номер фиксированной полосности), но никогда не меньше, чем требует
-        контент: иначе материалы «сваливаются» на одну полосу и остаются
-        пустые страницы.
-        """
-        try:
-            pages = NewspaperSettings.load().print_pages or 0
-        except Exception:
-            pages = 0
-        if pages < 4:
-            return 0  # авто
-        return pages if pages % 4 == 0 else (pages // 4 + 1) * 4
-
-    _PAGE_CAPACITY = {
-        "lead": 2600,
-        "large": 1800,
-        "normal": 1300,
-        "small": 900,
-        "ad": 1000,
-    }
-
-    def estimate_block_height_mm(self, block):
-        """Оценка высоты материала в мм ОДНОЙ КОЛОНКИ полосы.
-
-        Используется для автоматической раскладки печатной версии: число полос
-        и распределение материалов по ним нужно посчитать заранее, чтобы не
-        оставлять пустых страниц. Колонка печатной полосы — 2 колонки шириной
-        ~90 мм (в ~1.5 раза уже прежней), поэтому строка ≈ 85 знаков.
-        """
-        text = re.sub(r"<[^>]+>", " ", block.content or "")
-        chars = len(text.strip())
-        # ~85 знаков в строке широкой газетной колонки, ~4.7 мм на строку
-        mm = (chars / 85.0) * 4.7
-        if block.photo:
-            # Фото на всю колонку занимает много места; узкое фото (текст
-            # обтекает) добавляет к высоте только часть своей высоты.
-            full_h = 95 if block.size in ("lead", "large") else 60
-            frac = {"full": 1.0, "half": 0.5, "third": 0.34}.get(
-                block.photo_width, 1.0
-            )
-            mm += full_h * frac
-        mm += len(block.print_gallery or []) * 55
-        if block.subtitle:
-            mm += 10
-        if block.author_name:
-            mm += 6
-        return max(25.0, mm)
-
-    def build_print_pages(self):
-        """Разливает материалы конструктора по печатным полосам (сторонам).
-
-        Каждая полоса — ровно одна половина разворота A3: 2 колонки шириной
-        ~90 мм и высотой ~250 мм (ёмкость полосы ~500 мм колоночного текста).
-        Число полос: минимум 4; если задано вручную в настройках — не меньше
-        этого числа; но всегда достаточно, чтобы ВЕСЬ контент разместился без
-        переполнения и без пустых страниц. Кратно 4 (шитьё степлером).
-        """
-        blocks = list(self.blocks.all().order_by("order", "id"))  # type: ignore[attr-defined]
-        page_cap = 500.0  # мм колоночной высоты на одну полосу (2 × 250)
-
-        front = [b for b in blocks if b.is_front_page]
-        rest = [b for b in blocks if not b.is_front_page]
-        page1 = front or rest[:1]
-        pool = rest[1:] if (not front and page1) else rest
-
-        heights = {b.pk: self.estimate_block_height_mm(b) for b in blocks}
-        total_h = sum(heights[b.pk] for b in blocks) or page_cap
-
-        needed = -(-int(total_h) // int(page_cap)) or 1  # ceil
-        pages_count = max(4, needed)
-        if self.print_pages:  # явная полосность из настроек
-            pages_count = max(pages_count, self.print_pages)
-        if pages_count % 4:
-            pages_count = ((pages_count + 3) // 4) * 4
-
-        ordered = list(page1) + list(pool)
-        per_cap = max(total_h / pages_count, 1.0)
-        pages: list[list] = [[] for _ in range(pages_count)]
-        idx, acc = 0, 0.0
-        for b in ordered:
-            h = heights[b.pk]
-            # Полоса уже с контентом и следующий блок её переполнит —
-            # переходим к следующей полосе. Последний блок всегда остаётся
-            # на последней полосе (там же выходные данные) — браузер/принтер
-            # разобьёт его по колонкам.
-            if idx < pages_count - 1 and acc > 0 and acc + h > per_cap:
-                idx += 1
-                acc = 0.0
-            pages[idx].append(b)
-            acc += h
-        return pages
-
-    def build_print_sheets(self):
-        """Собирает физические листы A3 для двусторонней печати «книжкой».
-
-        Возвращает список листов; каждый лист — это [левая_половина,
-        правая_половина], где половина — dict с номером полосы, её
-        материалами и флагами ``is_front`` / ``is_last``.
-
-        Порядок spread-фольги (как в типографии):
-          сторона 1 листа: полоса 1 (титул) | полоса N (задняя обложка)
-          сторона 2 листа: полоса N-1       | полоса 2
-        После складывания и шитья степлером страницы идут 1..N по порядку.
-        """
-        pages = self.build_print_pages()
-        n = len(pages)
-        order = []  # попарно: (левая, правая) для каждой стороны листа
-        lo, hi = 0, n - 1
-        left_first = True
-        while lo <= hi:
-            pair = (lo, hi) if left_first else (hi, lo)
-            order.append(pair)
-            left_first = not left_first
-            lo += 1
-            hi -= 1
-        sheets = []
-        for side in order:
-            halves = []
-            for idx in side:
-                halves.append(
-                    {
-                        "page_no": idx + 1,
-                        "blocks": pages[idx],
-                        "is_front": idx == 0,
-                        "is_last": idx == n - 1,
-                    }
-                )
-            sheets.append(halves)
-        return sheets
-
     def colophon_lines(self):
-        """Выходные данные для последней полосы печатной версии."""
+        """Выходные данные номера — выводятся в подвале электронной версии."""
         lines = [f"«{self.publication_name}»"]
         if self.founder_from_settings:
             lines.append(f"Учредитель: {self.founder_from_settings}")
@@ -391,7 +204,6 @@ class NewspaperIssue(models.Model):
         if self.address_from_settings:
             lines.append(self.address_from_settings)
         lines.append(f"№ {self.number} от {self.issue_date.strftime('%d.%m.%Y')}")
-        lines.append("Подготовлено в электронном конструкторе газеты.")
         return lines
 
     @property
@@ -436,11 +248,13 @@ def validate_image_format(image):
 
     try:
         image.seek(0)
-        image.verify()
+        Image.open(image).verify()
     except Exception:
         raise ValidationError(
             "Файл не является изображением. Поддерживаются JPG, PNG, WEBP."
         )
+    finally:
+        image.seek(0)
 
 
 class NewspaperBlock(models.Model):
@@ -498,7 +312,7 @@ class NewspaperBlock(models.Model):
         verbose_name="Ширина фото",
         help_text=(
             "Если выбрать «половину» или «треть» — текст будет обтекать фото, "
-            "как в печатной газете."
+            "как в классической газетной колонке."
         ),
     )
     gallery = models.JSONField(
@@ -524,7 +338,7 @@ class NewspaperBlock(models.Model):
         max_length=300,
         blank=True,
         verbose_name="Контакты рекламодателя",
-        help_text="Телефон, адрес, сайт — печатаются под объявлением.",
+        help_text="Телефон, адрес, сайт — выводятся под объявлением.",
     )
     ad_price = models.DecimalField(
         max_digits=10,
@@ -536,7 +350,7 @@ class NewspaperBlock(models.Model):
     ad_paid = models.BooleanField(
         default=False,
         verbose_name="Оплачено",
-        help_text="Отметьте, когда реклама оплачена — неоплаченные объявления в печать не попадают.",
+        help_text="Отметьте, когда реклама оплачена — неоплаченные объявления не публикуются.",
     )
     ad_discount = models.PositiveSmallIntegerField(
         null=True,
@@ -674,39 +488,6 @@ class NewspaperBlock(models.Model):
                 plain = plain[:max_length].rsplit(" ", 1)[0] + "…"
             return plain
         return ""
-
-    # ---------- ПЕЧАТНАЯ ВЕРСИЯ (PDF для типографии) ----------
-
-    _PRINT_CLASS_MAP = {
-        "news-section-title": "print-section-title",
-        "news-section-sub": "print-section-sub",
-        "news-quote": "print-quote",
-        "news-rule": "print-rule",
-    }
-
-    @property
-    def print_content_parts(self):
-        """HTML текста материала с классами печатного шаблона (для WeasyPrint)."""
-        html = self.get_content_html()
-        for old_cls, new_cls in self._PRINT_CLASS_MAP.items():
-            html = html.replace(f"class='{old_cls}'", f'class="{new_cls}"')
-        return html
-
-    @property
-    def print_photo_url(self):
-        """Полный URL фото (/media/...) — работает и в браузере, и у WeasyPrint
-        (WeasyPrint резолвит его через base_url = SITE_URL при экспорте)."""
-        if not self.photo:
-            return ""
-        return self.photo.url
-
-    @property
-    def print_gallery(self):
-        """Галерея фото с полными URL (/media/...) — корректно и в браузере, и в PDF."""
-        return [
-            {"url": item["url"], "caption": item["caption"]}
-            for item in self.get_gallery_images()
-        ]
 
     @property
     def is_ad(self):

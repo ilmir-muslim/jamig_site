@@ -10,11 +10,11 @@ class MultipleFileInput(forms.FileInput):
 
 
 class NewspaperSettingsForm(forms.ModelForm):
-    """Настройки газеты: название издания, выходные данные, полосность."""
+    """Настройки газеты: название издания и выходные данные."""
 
     class Meta:
         model = NewspaperSettings
-        fields = ("publication_name", "tagline", "founder", "address", "print_pages")
+        fields = ("publication_name", "tagline", "founder", "address")
         widgets = {  # noqa: RUF012 - словарь виджетов, стандартный паттерн Django
             "publication_name": forms.TextInput(
                 attrs={"class": "form-control", "placeholder": "Газета мечети Джамиг"}
@@ -22,9 +22,6 @@ class NewspaperSettingsForm(forms.ModelForm):
             "tagline": forms.TextInput(attrs={"class": "form-control"}),
             "founder": forms.TextInput(attrs={"class": "form-control"}),
             "address": forms.TextInput(attrs={"class": "form-control"}),
-            "print_pages": forms.NumberInput(
-                attrs={"class": "form-control", "min": 4, "step": 4}
-            ),
         }
 
 
@@ -47,12 +44,6 @@ class NewspaperIssueForm(forms.ModelForm):
         label="Удалить обложку",
         help_text="Отметьте, чтобы убрать текущую обложку выпуска.",
     )
-    clear_pdf_file = forms.BooleanField(
-        required=False,
-        initial=False,
-        label="Удалить PDF-файл",
-        help_text="Отметьте, чтобы убрать загруженный PDF (например, перед загрузкой нового).",
-    )
 
     class Meta:
         model = NewspaperIssue
@@ -62,7 +53,6 @@ class NewspaperIssueForm(forms.ModelForm):
             "issue_date",
             "cover_image",
             "description",
-            "pdf_file",
             "status",
         )
         widgets = {  # noqa: RUF012 - словарь виджетов, стандартный паттерн Django
@@ -85,7 +75,6 @@ class NewspaperIssueForm(forms.ModelForm):
                     "rows": 3,
                 }
             ),
-            "pdf_file": forms.FileInput(attrs={"class": "form-control", "accept": "application/pdf"}),
             "status": forms.Select(attrs={"class": "form-select"}),
         }
 
@@ -94,19 +83,9 @@ class NewspaperIssueForm(forms.ModelForm):
         # date input может принимать None (пустое поле), поэтому type: ignore для Pylance
         self.fields["issue_date"].widget.format = "%Y-%m-%d"  # type: ignore[attr-defined]
         self.fields["issue_date"].input_formats = ["%Y-%m-%d"]  # type: ignore[attr-defined]
-        if "clear_announce" in self.fields:
-            self.fields["clear_announce"].widget.attrs["class"] = "form-check-input"
-
-    def clean_pdf_file(self):
-        pdf = self.cleaned_data.get("pdf_file")
-        if pdf:
-            name = getattr(pdf, "name", "") or ""
-            if not name.lower().endswith(".pdf"):
-                raise forms.ValidationError(
-                    "Можно загружать только файлы в формате PDF. "
-                    "Выберите файл с расширением .pdf или оставьте поле пустым."
-                )
-        return pdf
+        for name in ("clear_announce", "clear_cover_image"):
+            if name in self.fields:
+                self.fields[name].widget.attrs["class"] = "form-check-input"
 
     def save(self, commit=True):
         issue = super().save(commit=False)
@@ -117,9 +96,6 @@ class NewspaperIssueForm(forms.ModelForm):
         if self.cleaned_data.get("clear_cover_image") and not self.files.get("cover_image"):
             if issue.cover_image:
                 issue.cover_image.delete(save=False)
-        if self.cleaned_data.get("clear_pdf_file") and not self.files.get("pdf_file"):
-            if issue.pdf_file:
-                issue.pdf_file.delete(save=False)
         if commit:
             issue.save()
         return issue

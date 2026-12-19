@@ -42,13 +42,6 @@
         {% elif issue.announce_text %}
         <p class="text-sand-600 max-w-2xl mx-auto italic leading-relaxed">{{ issue.announce_text }}</p>
         {% endif %}
-        {% if issue.pdf_file %}
-        <div class="mt-6">
-            <a href="{{ issue.pdf_file.url }}" target="_blank" rel="noopener" class="btn btn-primary btn-sm shadow-lift">
-                <i class="fas fa-file-pdf"></i> Скачать номер в PDF
-            </a>
-        </div>
-        {% endif %}
     </header>
 
     {% if issue.cover_image %}
