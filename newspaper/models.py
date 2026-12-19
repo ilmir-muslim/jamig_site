@@ -2,6 +2,7 @@ import re
 
 import pytils.translit
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.urls import reverse
 from django.utils.text import slugify
@@ -134,7 +135,11 @@ class NewspaperIssue(models.Model):
     @property
     def front_page_blocks(self):
         """Блоки, помеченные как «первая полоса» (или первые по порядку)."""
-        blocks = list(self.blocks.all())  # related_name динамический для Pylance
+        blocks = [
+            b
+            for b in self.blocks.all()  # related_name динамический для Pylance
+            if not (b.block_type == "ad" and not b.ad_paid)
+        ]
         front = [b for b in blocks if b.is_front_page]
         return front or blocks[:1]
 
@@ -243,11 +248,13 @@ def validate_image_format(image):
 
     try:
         image.seek(0)
-        image.verify()
+        Image.open(image).verify()
     except Exception:
         raise ValidationError(
             "Файл не является изображением. Поддерживаются JPG, PNG, WEBP."
         )
+    finally:
+        image.seek(0)
 
 
 class NewspaperBlock(models.Model):

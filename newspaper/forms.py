@@ -83,8 +83,9 @@ class NewspaperIssueForm(forms.ModelForm):
         # date input может принимать None (пустое поле), поэтому type: ignore для Pylance
         self.fields["issue_date"].widget.format = "%Y-%m-%d"  # type: ignore[attr-defined]
         self.fields["issue_date"].input_formats = ["%Y-%m-%d"]  # type: ignore[attr-defined]
-        if "clear_announce" in self.fields:
-            self.fields["clear_announce"].widget.attrs["class"] = "form-check-input"
+        for name in ("clear_announce", "clear_cover_image"):
+            if name in self.fields:
+                self.fields[name].widget.attrs["class"] = "form-check-input"
 
     def save(self, commit=True):
         issue = super().save(commit=False)

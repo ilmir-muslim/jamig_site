@@ -1,7 +1,7 @@
 {% extends 'newspaper/base_editor.html' %}
 
 {% block editor_title %}Настройки газеты{% endblock %}
-{% block editor_subtitle %}<p class="studio-page-subtitle">Название издания, выходные данные и параметры печати — общие для всех выпусков</p>{% endblock %}
+{% block editor_subtitle %}<p class="studio-page-subtitle">Название издания и выходные данные — общие для всех выпусков</p>{% endblock %}
 {% block editor_actions %}<a href="{% url 'newspaper_editor_dashboard' %}" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i>К выпускам</a>{% endblock %}
 
 {% block editor_content %}
@@ -27,18 +27,10 @@
             <div class="form-text">{{ form.tagline.help_text }}</div>
         </div>
 
-        <div class="row g-3">
-            <div class="col-md-8 mb-3">
-                <label for="{{ form.founder.id_for_label }}" class="form-label fw-semibold">Учредитель</label>
-                {{ form.founder }}
-                <div class="form-text">{{ form.founder.help_text }}</div>
-            </div>
-            <div class="col-md-4 mb-3">
-                <label for="{{ form.print_pages.id_for_label }}" class="form-label fw-semibold">Полос в номере</label>
-                {{ form.print_pages }}
-                <div class="form-text">{{ form.print_pages.help_text }}</div>
-                {% if form.print_pages.errors %}<div class="text-danger small mt-1">{{ form.print_pages.errors }}</div>{% endif %}
-            </div>
+        <div class="mb-3">
+            <label for="{{ form.founder.id_for_label }}" class="form-label fw-semibold">Учредитель</label>
+            {{ form.founder }}
+            <div class="form-text">{{ form.founder.help_text }}</div>
         </div>
 
         <div class="mb-3">
@@ -48,10 +40,9 @@
         </div>
 
         <div class="alert alert-light border small mb-3">
-            <i class="fas fa-print me-1"></i>
-            Название печатается крупно в шапке-мачте первой полосы каждого номера на сайте и в PDF для типографии.
-            Число полос должно быть кратно 4 (4, 8, 12…) — тогда при двусторонней печати и складывании листов
-            степлером не остаётся пустых страниц. Материалы конструктора разливаются по полосам автоматически.
+            <i class="fas fa-info-circle me-1"></i>
+            Название выводится крупно в шапке-мачте каждого номера на сайте,
+            а учредитель и адрес — в выходных данных под материалами выпуска.
         </div>
 
         <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i>Сохранить настройки</button>

@@ -1,11 +1,18 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.exceptions import ValidationError
+from django.db.models import F
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .forms import NewspaperBlockForm, NewspaperIssueForm, NewspaperSettingsForm
-from .models import NewspaperBlock, NewspaperIssue, NewspaperSettings
+from .models import (
+    NewspaperBlock,
+    NewspaperIssue,
+    NewspaperSettings,
+    validate_image_format,
+)
 
 
 def is_newspaper_editor(user):
@@ -30,10 +37,15 @@ def issue_list(request):
 def issue_detail(request, slug):
     """Страница выпуска газеты: классическая газетная вёрстка из блоков."""
     issue = get_object_or_404(NewspaperIssue, slug=slug, status="published")
-    issue.views_count += 1
-    issue.save(update_fields=["views_count"])
+    NewspaperIssue.objects.filter(pk=issue.pk).update(
+        views_count=F("views_count") + 1
+    )
     # related_name="blocks" обратная связь ForeignKey — Pylance не видит её статически
-    blocks = issue.blocks.all().order_by("order", "id")  # type: ignore[attr-defined]
+    # Неоплаченные объявления в публичную вёрстку не попадают.
+    blocks = (
+        issue.blocks.exclude(block_type="ad", ad_paid=False)  # type: ignore[attr-defined]
+        .order_by("order", "id")
+    )
     # Главная тема номера: самый крупный материал первой полосы (для шапки-мачты)
     front_blocks = [b for b in blocks if b.is_front_page] or list(blocks[:1])
     lead_block = None
@@ -220,6 +232,8 @@ def block_edit(request, pk):
             messages.success(request, "Материал обновлён.")
             return redirect("newspaper_editor_issue_edit", pk=updated.issue.pk)
         messages.error(request, "Исправьте ошибки в форме.")
+    else:
+        form = NewspaperBlockForm(instance=block)
     gallery_items = []
     for item in block.get_gallery_images():
         gallery_items.append({**item, "path": item["url"].removeprefix("/media/")})
@@ -228,7 +242,9 @@ def block_edit(request, pk):
         "newspaper/block_form.html",
         {
             "form": form,
-            "block": block,
+            # Имя news_block, а не block: внутри {% block %} Django подменяет
+            # переменную контекста block на служебный BlockNode.
+            "news_block": block,
             "issue": block.issue,
             "action": "edit",
             "gallery_items": gallery_items,
@@ -241,7 +257,6 @@ def block_edit(request, pk):
 def block_duplicate(request, pk):
     """Дублирование материала — удобно для быстрой сборки похожих полос."""
     block = _get_editor_block(request, pk)
-    issue_pk = block.issue.pk
     new_block = NewspaperBlock.objects.get(pk=block.pk)
     new_block.pk = None
     new_block.title = f"{block.title} (копия)"
@@ -278,6 +293,12 @@ def gallery_add(request, pk):
     if not content_type.startswith("image/"):
         return JsonResponse(
             {"ok": False, "error": "Можно загружать только изображения."}, status=400
+        )
+    try:
+        validate_image_format(file)
+    except ValidationError:
+        return JsonResponse(
+            {"ok": False, "error": "Файл не является изображением."}, status=400
         )
     items = list(block.gallery or [])
     saved = _save_image_to_storage(file, block.issue.slug)

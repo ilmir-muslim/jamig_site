@@ -5,7 +5,7 @@
 Что создаётся:
 * тестовый редактор газеты (если его ещё нет);
 * выпуск №1 «Опубликовано»: все типы блоков, все размеры, разметка текста,
-  фото, галереи, PDF, обложка, автоматический анонс;
+  фото, галереи, обложка, автоматический анонс;
 * выпуск №2 «Опубликовано»: ручной анонс (description заполнен вручную);
 * выпуск №3 «Черновик» и выпуск №4 «В архиве» — проверка статусов.
 Повторный запуск безопасен: старые тестовые выпуски (номер начинается с «Тест»)
@@ -27,7 +27,7 @@ from django.db import transaction
 from django.utils import timezone
 from PIL import Image, ImageDraw, ImageFont
 
-from newspaper.models import NewspaperBlock, NewspaperIssue, NewspaperSettings
+from newspaper.models import NewspaperBlock, NewspaperIssue
 
 User = get_user_model()
 TEST_NUMBER_PREFIX = "Тест"
@@ -464,6 +464,5 @@ class Command(BaseCommand):
             "  * главная страница           — авто-анонс выпуска 1 и ручной анонс выпуска 2;"
         )
         self.stdout.write(
-            "  * /newspaper/editor/         — конструктор: черновик и архив, редактирование;"
+            "  * /newspaper/editor/         — конструктор: черновик и архив, редактирование."
         )
-        self.stdout.write("  * PDF доступен на странице выпуска 1.")
